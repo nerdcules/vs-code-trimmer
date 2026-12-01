@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- Source for icon.png (VS Code requires a PNG). A memory gauge reading
+       low: the arc is mostly empty and the needle sits in the filled part. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1c2a44"/>
+      <stop offset="1" stop-color="#0f1626"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="56" fill="url(#bg)"/>
+  <!-- track: 240 degree arc, radius 80, centred at (128,140) -->
+  <path d="M58.7 180 A80 80 0 1 1 197.3 180" fill="none" stroke="#2f446b" stroke-width="22" stroke-linecap="round"/>
+  <!-- filled portion: first 40% of the arc -->
+  <path d="M58.7 180 A80 80 0 0 1 103.3 63.9" fill="none" stroke="#338ced" stroke-width="22" stroke-linecap="round"/>
+  <!-- needle pointing at the end of the filled portion -->
+  <path d="M128 140 L109.5 82.9" stroke="#ffffff" stroke-width="10" stroke-linecap="round"/>
+  <circle cx="128" cy="140" r="15" fill="#ffffff"/>
+  <!-- trim marks: three short bars, shrinking -->
+  <rect x="84" y="196" width="88" height="10" rx="5" fill="#338ced"/>
+  <rect x="100" y="214" width="56" height="10" rx="5" fill="#338ced" opacity="0.7"/>
+</svg>

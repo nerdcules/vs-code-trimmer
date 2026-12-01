@@ -1,0 +1,116 @@
+{
+  "name": "vsc-trimmer",
+  "displayName": "VS Code Trimmer",
+  "version": "0.2.0",
+  "description": "Shows where VS Code's memory goes, warns when it climbs, and tunes settings and extensions to trim it.",
+  "publisher": "local",
+  "icon": "media/icon.png",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/nerdcules/vs-code-trimmer.git"
+  },
+  "type": "module",
+  "main": "./extension/extension.cjs",
+  "bin": {
+    "vsc-trimmer": "bin/vsc-trimmer.js"
+  },
+  "scripts": {
+    "analyze": "node bin/vsc-trimmer.js analyze",
+    "test": "node --test test/*.test.*",
+    "test:exthost": "node test/exthost/run.mjs",
+    "package": "npx --yes @vscode/vsce package --no-dependencies --allow-missing-repository --skip-license"
+  },
+  "engines": {
+    "node": ">=22",
+    "vscode": "^1.95.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "keywords": [
+    "performance",
+    "memory",
+    "startup",
+    "optimize"
+  ],
+  "extensionKind": [
+    "ui"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "vscTrimmer.openDashboard",
+        "title": "Open Dashboard",
+        "category": "VS Code Trimmer"
+      },
+      {
+        "command": "vscTrimmer.analyze",
+        "title": "Run Full Analysis",
+        "category": "VS Code Trimmer"
+      },
+      {
+        "command": "vscTrimmer.showAdvisories",
+        "title": "Show Advisories",
+        "category": "VS Code Trimmer"
+      },
+      {
+        "command": "vscTrimmer.applySafeTuning",
+        "title": "Apply Low-Risk Tuning",
+        "category": "VS Code Trimmer"
+      },
+      {
+        "command": "vscTrimmer.revertTuning",
+        "title": "Revert All Tuning",
+        "category": "VS Code Trimmer"
+      }
+    ],
+    "configuration": {
+      "title": "VS Code Trimmer",
+      "properties": {
+        "vscTrimmer.monitor.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Measure VS Code's memory in the background while the window is focused."
+        },
+        "vscTrimmer.monitor.intervalSeconds": {
+          "type": "number",
+          "default": 300,
+          "minimum": 30,
+          "description": "Seconds between background measurements. Each one briefly starts a helper process, so very short intervals cost more than they tell you."
+        },
+        "vscTrimmer.statusBar.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show VS Code's memory use in the status bar."
+        },
+        "vscTrimmer.memory.warnMB": {
+          "type": "number",
+          "default": 3000,
+          "minimum": 200,
+          "description": "Total VS Code memory (MB) at which the indicator turns to warning."
+        },
+        "vscTrimmer.memory.criticalMB": {
+          "type": "number",
+          "default": 5000,
+          "minimum": 201,
+          "description": "Total VS Code memory (MB) at which the indicator turns critical."
+        },
+        "vscTrimmer.advisories.notify": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show a notification when a warning or critical advisory first appears (at most once an hour per advisory)."
+        },
+        "vscTrimmer.advisories.extensionProcessMB": {
+          "type": "number",
+          "default": 500,
+          "minimum": 50,
+          "description": "Raise an advisory when one extension's background processes use more than this many MB."
+        }
+      }
+    }
+  }
+}

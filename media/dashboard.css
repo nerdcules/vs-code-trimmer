@@ -1,0 +1,397 @@
+/* Chrome follows the VS Code theme. Chart colours are declared per mode
+   because data marks need steps chosen for the surface they sit on. */
+.viz-root {
+  --series: #257de0;
+  --grid: #e7e7e7;
+  --axis: #c2c2c2;
+  --good: #0aac23;
+  --warning: #fbb315;
+  --critical: #dc3c3d;
+  --ink: var(--vscode-foreground);
+  --ink-2: var(--vscode-descriptionForeground);
+  --surface: var(--vscode-editor-background);
+  --card: var(--vscode-editorWidget-background, var(--vscode-editor-background));
+  --hairline: var(--vscode-widget-border, var(--vscode-panel-border, rgba(128, 128, 128, 0.3)));
+}
+body.vscode-dark .viz-root,
+body.vscode-high-contrast .viz-root {
+  --series: #338ced;
+  --grid: #303030;
+  --axis: #474747;
+}
+body.vscode-high-contrast-light .viz-root {
+  --series: #257de0;
+  --grid: #e7e7e7;
+  --axis: #c2c2c2;
+}
+
+body {
+  padding: 0;
+  font-family: var(--vscode-font-family, system-ui, -apple-system, 'Segoe UI', sans-serif);
+  font-size: var(--vscode-font-size, 13px);
+  color: var(--vscode-foreground);
+}
+#app {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 20px 24px 48px;
+}
+
+header {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+h1 {
+  font-size: 20px;
+  font-weight: 600;
+  margin: 0;
+}
+h2 {
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0 0 4px;
+}
+.sub,
+.note {
+  color: var(--ink-2);
+  font-size: 12px;
+}
+.note {
+  margin: 0 0 12px;
+}
+.spacer {
+  flex: 1;
+}
+
+button {
+  font: inherit;
+  color: var(--vscode-button-foreground);
+  background: var(--vscode-button-background);
+  border: 1px solid var(--vscode-button-border, transparent);
+  border-radius: 2px;
+  padding: 4px 11px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+button:hover {
+  background: var(--vscode-button-hoverBackground);
+}
+button.secondary {
+  color: var(--vscode-button-secondaryForeground);
+  background: var(--vscode-button-secondaryBackground);
+}
+button.secondary:hover {
+  background: var(--vscode-button-secondaryHoverBackground);
+}
+button.link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--vscode-textLink-foreground);
+}
+button.link:hover {
+  text-decoration: underline;
+  background: none;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+button:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: 2px;
+}
+
+section,
+.tile {
+  background: var(--card);
+  border: 1px solid var(--hairline);
+  border-radius: 6px;
+}
+section {
+  padding: 16px;
+  margin-top: 16px;
+}
+.grid-2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 16px;
+}
+.grid-2 > section {
+  margin-top: 16px;
+  min-width: 0;
+}
+
+/* --- stat tiles --- */
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 12px;
+}
+.tile {
+  padding: 12px 14px;
+  min-width: 0;
+}
+.tile .label {
+  color: var(--ink-2);
+  font-size: 12px;
+}
+.tile .value {
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.25;
+  margin-top: 2px;
+}
+.tile .foot {
+  color: var(--ink-2);
+  font-size: 12px;
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+}
+
+/* --- status chip: icon + label, never colour alone --- */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  vertical-align: middle;
+}
+.chip svg {
+  flex: none;
+}
+.sev-good {
+  --sev: var(--good);
+}
+.sev-warning {
+  --sev: var(--warning);
+}
+.sev-critical {
+  --sev: var(--critical);
+}
+.sev-info {
+  --sev: var(--series);
+}
+
+/* --- meter: the fill carries severity, the track is a tint of the fill --- */
+.meter {
+  position: relative;
+  height: 8px;
+  margin-top: 10px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--sev, var(--series)) 22%, transparent);
+}
+.meter .fill {
+  height: 100%;
+  border-radius: 4px;
+  background: var(--sev, var(--series));
+  min-width: 2px;
+}
+.meter .tick {
+  position: absolute;
+  top: -3px;
+  width: 2px;
+  height: 14px;
+  background: var(--ink-2);
+}
+.meter-scale {
+  display: flex;
+  justify-content: space-between;
+  color: var(--ink-2);
+  font-size: 11px;
+  margin-top: 4px;
+}
+
+/* --- ranked bars --- */
+.bars {
+  display: grid;
+  grid-template-columns: minmax(110px, max-content) 1fr max-content;
+  column-gap: 12px;
+  row-gap: 0;
+  align-items: center;
+}
+.bars .row {
+  display: contents;
+}
+.bars .name,
+.bars .track,
+.bars .num {
+  padding: 5px 0;
+}
+.bars .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 260px;
+}
+.bars .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.bars .num small {
+  color: var(--ink-2);
+  margin-left: 6px;
+}
+.bars .track {
+  border-left: 1px solid var(--axis);
+}
+.bars .bar {
+  height: 10px;
+  min-width: 2px;
+  border-radius: 0 4px 4px 0;
+  background: var(--series);
+}
+.bars .row:hover .bar,
+.bars .row:focus-within .bar {
+  filter: brightness(1.15);
+}
+
+/* --- trend chart --- */
+.chart {
+  position: relative;
+  width: 100%;
+}
+.chart svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+.chart text {
+  fill: var(--ink-2);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.chart .grid {
+  stroke: var(--grid);
+  stroke-width: 1;
+}
+.chart .axis {
+  stroke: var(--axis);
+  stroke-width: 1;
+}
+.chart .line {
+  fill: none;
+  stroke: var(--series);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.chart .dot {
+  fill: var(--series);
+  stroke: var(--card);
+  stroke-width: 2;
+}
+.chart .threshold {
+  stroke: var(--ink-2);
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
+}
+.chart .cross {
+  stroke: var(--axis);
+  stroke-width: 1;
+}
+.chart .end-label {
+  fill: var(--ink);
+  font-weight: 600;
+}
+.empty {
+  color: var(--ink-2);
+  padding: 18px 0;
+}
+
+#tooltip {
+  position: fixed;
+  z-index: 10;
+  pointer-events: none;
+  max-width: 320px;
+  padding: 6px 9px;
+  border-radius: 4px;
+  font-size: 12px;
+  color: var(--vscode-editorHoverWidget-foreground, var(--vscode-foreground));
+  background: var(--vscode-editorHoverWidget-background, var(--vscode-editorWidget-background));
+  border: 1px solid var(--vscode-editorHoverWidget-border, var(--hairline));
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+#tooltip b {
+  display: block;
+}
+
+/* --- lists: advisories, tuning, extensions --- */
+.list {
+  display: flex;
+  flex-direction: column;
+}
+.item {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 10px 0;
+  border-top: 1px solid var(--hairline);
+}
+.item:first-child {
+  border-top: none;
+}
+.item .body {
+  flex: 1;
+  min-width: 0;
+}
+.item .title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.item .detail {
+  color: var(--ink-2);
+  font-size: 12px;
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+}
+.item .actions {
+  display: flex;
+  gap: 6px;
+  flex: none;
+  align-items: center;
+}
+.item .sev-icon {
+  flex: none;
+  margin-top: 1px;
+}
+.tag {
+  display: inline-block;
+  font-size: 11px;
+  padding: 0 6px;
+  border-radius: 8px;
+  margin-right: 4px;
+  color: var(--vscode-badge-foreground);
+  background: var(--vscode-badge-background);
+  font-weight: 400;
+}
+code {
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 12px;
+}
+.section-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.section-head > div:first-child {
+  flex: 1;
+  min-width: 200px;
+}
+.busy {
+  color: var(--ink-2);
+  font-size: 12px;
+}
+
+@media (forced-colors: active) {
+  .bars .bar,
+  .meter .fill {
+    background: CanvasText;
+    forced-color-adjust: none;
+  }
+}

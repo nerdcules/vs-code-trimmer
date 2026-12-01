@@ -1,0 +1,86 @@
+<!doctype html>
+<!-- Browser preview of the dashboard with sample data and stand-in theme
+     colours. Serve the repository root and open /test/preview/?theme=dark -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VS Code Trimmer preview</title>
+<style>
+  body.vscode-dark {
+    --vscode-foreground: #cccccc; --vscode-descriptionForeground: #9d9d9d; --vscode-editor-background: #1f1f1f;
+    --vscode-editorWidget-background: #252526; --vscode-widget-border: #3c3c3c;
+    --vscode-button-background: #0078d4; --vscode-button-foreground: #ffffff; --vscode-button-hoverBackground: #026ec1;
+    --vscode-button-secondaryBackground: #313131; --vscode-button-secondaryForeground: #cccccc; --vscode-button-secondaryHoverBackground: #3c3c3c;
+    --vscode-textLink-foreground: #4daafc; --vscode-badge-background: #616161; --vscode-badge-foreground: #f8f8f8; --vscode-focusBorder: #0078d4;
+    background: #1f1f1f;
+  }
+  body.vscode-light {
+    --vscode-foreground: #3b3b3b; --vscode-descriptionForeground: #6b6b6b; --vscode-editor-background: #ffffff;
+    --vscode-editorWidget-background: #f8f8f8; --vscode-widget-border: #e5e5e5;
+    --vscode-button-background: #005fb8; --vscode-button-foreground: #ffffff; --vscode-button-hoverBackground: #0258a8;
+    --vscode-button-secondaryBackground: #e5e5e5; --vscode-button-secondaryForeground: #3b3b3b; --vscode-button-secondaryHoverBackground: #cccccc;
+    --vscode-textLink-foreground: #005fb8; --vscode-badge-background: #cccccc; --vscode-badge-foreground: #3b3b3b; --vscode-focusBorder: #005fb8;
+    background: #ffffff;
+  }
+  body { margin: 0; --vscode-font-family: 'Segoe UI', system-ui, sans-serif; --vscode-font-size: 13px; }
+</style>
+<link rel="stylesheet" href="../../media/dashboard.css">
+</head>
+<body>
+<div id="app" class="viz-root"></div>
+<div id="tooltip" role="tooltip" hidden></div>
+<script>
+  const q = new URLSearchParams(location.search);
+  document.body.className = q.get('theme') === 'light' ? 'vscode-light' : 'vscode-dark';
+  const MB = 1048576, now = Date.now();
+  const totals = [2710, 2740, 2790, 2760, 2850, 2930, 2900, 3010, 3080, 3050, 3120, 3190];
+  const state = {
+    analysing: false, analysedAt: now - 120000, version: '1.148.0',
+    sample: {
+      t: now, running: true, totalBytes: 3190 * MB, count: 40,
+      byKind: {
+        'extension-child': { count: 16, bytes: 1240 * MB }, window: { count: 3, bytes: 712 * MB }, 'extension-host': { count: 1, bytes: 350 * MB },
+        gpu: { count: 1, bytes: 221 * MB }, main: { count: 1, bytes: 148 * MB }, terminal: { count: 2, bytes: 130 * MB }, child: { count: 9, bytes: 121 * MB },
+        'file-watcher': { count: 1, bytes: 89 * MB }, 'shared-process': { count: 1, bytes: 65 * MB }, 'agent-host': { count: 1, bytes: 64 * MB },
+        'pty-host': { count: 1, bytes: 55 * MB }, utility: { count: 2, bytes: 29 * MB },
+      },
+      byExtension: {
+        'anthropic.claude-code': { count: 8, bytes: 599 * MB }, 'ms-python.vscode-pylance': { count: 1, bytes: 375 * MB },
+        'typescriptteam.native-preview': { count: 2, bytes: 115 * MB }, 'ms-python.python': { count: 2, bytes: 19 * MB },
+      },
+    },
+    sys: { totalBytes: 15.61 * 1024 * MB, freeBytes: 0.87 * 1024 * MB },
+    history: totals.map((v, i) => ({ t: now - (totals.length - 1 - i) * 300000, totalBytes: v * MB })),
+    thresholds: { warnMB: 3000, criticalMB: 5000, extensionProcessMB: 500 },
+    monitor: { enabled: true, intervalSeconds: 300 },
+    status: q.get('status') || 'warning',
+    kindLabels: { main: 'Main process', window: 'Windows', 'extension-host': 'Extension host', 'extension-child': 'Started by extensions', gpu: 'GPU process', 'shared-process': 'Shared process', 'file-watcher': 'File watcher', 'pty-host': 'Terminal host', terminal: 'Terminals', 'agent-host': 'Agent host', utility: 'Utility processes', child: 'Other child processes' },
+    extensions: { installed: 54, withCode: 48, eager: ['oderwat.indent-rainbow', 'hbenl.vscode-test-explorer'], sessions: 7 },
+    reclaimableBytes: 3660 * MB,
+    advisories: [
+      { id: 'memory-warning', severity: 'warning', title: 'VS Code is using 3.12 GB', detail: 'That is above your warning threshold of 3,000 MB. Largest group: Started by extensions (1.21 GB).' },
+      { id: 'extension-process:anthropic.claude-code', severity: 'warning', title: 'anthropic.claude-code is using 599 MB in background processes', detail: '8 processes started by this extension. Restarting its language server, or disabling it in workspaces that do not need it, releases this.', extensionId: 'anthropic.claude-code' },
+      { id: 'system-memory-low', severity: 'warning', title: 'System memory is nearly full: 891 MB of 15.6 GB free', detail: 'When the machine runs short, everything slows down as memory is paged to disk.' },
+      { id: 'review:ext:hbenl.vscode-test-explorer', severity: 'info', title: 'Review extension: Test Explorer UI (hbenl.vscode-test-explorer)', detail: 'Declares activation event "*", so it loads into every window at startup. Deprecated by its author in favour of the built-in Testing view.', extensionId: 'hbenl.vscode-test-explorer' },
+    ],
+    tuning: [
+      { id: 'set:workbench.editor.limit.enabled', key: 'workbench.editor.limit.enabled', title: 'Cap the number of open editor tabs', evidence: ['Currently false (VS Code default); suggested true.'], why: 'Every open tab keeps its text model, undo history and language-service state in memory.', riskNote: 'Older tabs close on their own. Tabs with unsaved changes are never closed.', risk: 'behaviour', impact: { level: 'medium', kind: 'memory' }, valueText: 'true', state: 'available' },
+      { id: 'set:files.watcherExclude', key: 'files.watcherExclude', title: 'Stop the file watcher tracking generated folders', evidence: ['Found in your recently opened workspaces and not covered by files.watcherExclude:', 'node_modules: 18,422 files, e.g. c:\\dev\\webapp\\node_modules (+2 more)'], why: 'The file-watcher process holds state for every folder it watches.', riskNote: 'Changes made inside these folders by other tools no longer refresh the Explorer automatically.', risk: 'low', impact: { level: 'medium', kind: 'memory' }, valueText: '{"**/node_modules/**":true}', state: 'available' },
+      { id: 'set:search.followSymlinks', key: 'search.followSymlinks', title: 'Stop search from following symlinks', evidence: [], why: '', riskNote: 'Files reachable only through a symlink no longer show up in search.', risk: 'low', impact: { level: 'low', kind: 'cpu' }, valueText: 'false', state: 'applied' },
+    ],
+    reviews: [
+      { id: 'ext:hbenl.vscode-test-explorer', extensionId: 'hbenl.vscode-test-explorer', title: 'Test Explorer UI (hbenl.vscode-test-explorer)', evidence: ['Declares activation event "*", so it loads into every window at startup whether or not it is needed. Activated at startup in 7 of the last 7 logged sessions.', 'Deprecated by its author in favour of VS Code\'s built-in Testing view.', 'Installed size 233 KB.'], impact: { level: 'medium', kind: 'startup' }, canUninstall: true },
+      { id: 'ext:ms-azuretools.vscode-azurestorage', extensionId: 'ms-azuretools.vscode-azurestorage', title: 'Azure Storage (ms-azuretools.vscode-azurestorage)', evidence: ['Never activated in the last 7 logged sessions on this machine.', 'Installed size 229 MB.'], impact: { level: 'low', kind: 'startup' }, canUninstall: true },
+    ],
+    removed: [{ id: 'acme.old-thing', version: '1.2.3', at: now - 86400000 }],
+    cleanup: [
+      { id: 'del:caches', title: 'Clear VS Code caches', evidence: ['2.12 GB in caches VS Code rebuilds on demand:', 'CachedExtensionVSIXs (1.80 GB)', 'Cache (186 MB)'], bytes: 2170 * MB, canRunHere: false, command: 'node "…/bin/vsc-trimmer.js" apply --only del:caches' },
+      { id: 'del:stale-workspace-storage', title: 'Delete saved state for 37 workspaces that no longer exist', evidence: ['321 MB of per-workspace state whose folder is gone from disk:', 'c:\\dev\\old-project (245 MB)'], bytes: 321 * MB, canRunHere: true, command: '' },
+    ],
+  };
+  window.acquireVsCodeApi = () => ({ postMessage: (m) => { console.log('[to extension]', JSON.stringify(m)); if (m.type === 'ready') setTimeout(() => window.postMessage({ type: 'state', state }), 0); } });
+</script>
+<script src="../../media/dashboard.js"></script>
+</body>
+</html>

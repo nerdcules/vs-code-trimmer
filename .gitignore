@@ -1,0 +1,4 @@
+*.vsix
+.claude/
+.vscode-test/
+node_modules/
