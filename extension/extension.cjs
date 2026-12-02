@@ -351,27 +351,51 @@ function extensionReviews() {
     }));
 }
 
-async function uninstallExtension(extensionId) {
-  const s = analysis?.suggestions.find((x) => x.id === `ext:${extensionId}` && x.action?.type === 'uninstall');
-  if (!s) return false;
+/** Uninstall one or several reviewed extensions behind a single confirmation. */
+async function uninstallExtensions(extensionIds) {
+  const own = ctx.extension.id.toLowerCase();
+  const picked = [...new Set(extensionIds)]
+    .filter((id) => id !== own)
+    .map((id) => analysis?.suggestions.find((x) => x.id === `ext:${id}` && x.action?.type === 'uninstall'))
+    .filter(Boolean);
+  if (!picked.length) return 0;
+  const names = picked.map((s) => s.action.id);
   const ok = await vscode.window.showWarningMessage(
-    `Uninstall ${extensionId}?`,
-    { modal: true, detail: 'Its settings are kept. You can reinstall it from the VS Code Trimmer dashboard.' },
+    names.length === 1 ? `Uninstall ${names[0]}?` : `Uninstall ${names.length} extensions?`,
+    {
+      modal: true,
+      detail: `${names.length > 1 ? names.join('\n') + '\n\n' : ''}Their settings are kept. You can reinstall from the VS Code Trimmer dashboard.`,
+    },
     'Uninstall',
   );
-  if (ok !== 'Uninstall') return false;
-  try {
-    await vscode.commands.executeCommand('workbench.extensions.uninstallExtension', extensionId);
-  } catch (err) {
-    vscode.window.showErrorMessage(`Could not uninstall ${extensionId}: ${err.message}`);
-    return false;
-  }
-  await ctx.globalState.update('removedExtensions', [...removed().filter((r) => r.id !== extensionId), { id: extensionId, version: s.action.version, at: Date.now() }]);
-  refresh();
-  vscode.window.showInformationMessage(`${extensionId} uninstalled. Reload the window to unload it from memory.`, 'Reload Window').then((c) => {
-    if (c) vscode.commands.executeCommand('workbench.action.reloadWindow');
+  if (ok !== 'Uninstall') return 0;
+
+  const done = [];
+  const failed = [];
+  await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Uninstalling extensions' }, async (progress) => {
+    for (const s of picked) {
+      progress.report({ message: s.action.id, increment: 100 / picked.length });
+      try {
+        await vscode.commands.executeCommand('workbench.extensions.uninstallExtension', s.action.id);
+        done.push({ id: s.action.id, version: s.action.version, at: Date.now() });
+      } catch (err) {
+        failed.push(`${s.action.id}: ${err.message}`);
+      }
+    }
   });
-  return true;
+  if (done.length) {
+    const gone = new Set(done.map((d) => d.id));
+    await ctx.globalState.update('removedExtensions', [...removed().filter((r) => !gone.has(r.id)), ...done]);
+  }
+  refresh();
+  if (failed.length) vscode.window.showErrorMessage(`Could not uninstall: ${failed.join('; ')}`);
+  if (done.length) {
+    const what = done.length === 1 ? done[0].id : `${done.length} extensions`;
+    vscode.window.showInformationMessage(`Uninstalled ${what}. Reload the window to unload from memory.`, 'Reload Window').then((c) => {
+      if (c) vscode.commands.executeCommand('workbench.action.reloadWindow');
+    });
+  }
+  return done.length;
 }
 
 async function reinstallExtension(extensionId) {
@@ -396,7 +420,6 @@ async function reinstallExtension(extensionId) {
 // ------------------------------------------------------------------ disk
 
 function cleanupItems() {
-  const cliScript = path.join(ctx.extensionPath, 'bin', 'vsc-trimmer.js');
   return (analysis?.suggestions ?? [])
     .filter((s) => s.action?.type === 'delete')
     .map((s) => ({
@@ -408,7 +431,6 @@ function cleanupItems() {
       // it is safe to delete now. Caches and old extension versions may be in
       // use by this very process and have to wait until VS Code is closed.
       canRunHere: s.id === 'del:stale-workspace-storage',
-      command: `node "${cliScript}" apply --only ${s.id}`,
     }));
 }
 
@@ -417,19 +439,30 @@ function isInside(parent, child) {
   return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
 }
 
-async function cleanStaleStorage() {
-  const s = analysis?.suggestions.find((x) => x.id === 'del:stale-workspace-storage');
-  if (!s) return false;
-  const bytes = s.action.targets.reduce((n, t) => n + t.sizeBytes, 0);
-  const ok = await vscode.window.showWarningMessage(
-    `Delete saved state for ${s.action.targets.length} workspaces that no longer exist (${fmtBytes(bytes)})?`,
-    { modal: true, detail: 'This cannot be undone. Only state for folders that are gone from disk is removed.' },
-    'Delete',
-  );
-  if (ok !== 'Delete') return false;
+const cleanupResultFile = () => path.join(ctx.globalStorageUri.fsPath, 'cleanup-last.json');
+
+function isAlive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The pending clean-up-on-close, if its helper process is still waiting. */
+function scheduledCleanup() {
+  const s = ctx.globalState.get('scheduledCleanup', null);
+  if (!s) return null;
+  if (isAlive(s.pid)) return s;
+  ctx.globalState.update('scheduledCleanup', undefined);
+  return null;
+}
+
+async function deleteNow(suggestion) {
   const root = analysis.paths.userDataDir;
   let failed = 0;
-  for (const t of s.action.targets) {
+  for (const t of suggestion.action.targets) {
     if (!isInside(root, t.path)) {
       failed++;
       continue;
@@ -440,10 +473,99 @@ async function cleanStaleStorage() {
       failed++;
     }
   }
-  analysis.suggestions = analysis.suggestions.filter((x) => x !== s);
+  analysis.suggestions = analysis.suggestions.filter((x) => x !== suggestion);
+  return failed;
+}
+
+/** Start the detached helper that deletes `ids` once every window is closed. */
+function scheduleOnClose(ids, bytes) {
+  const previous = scheduledCleanup();
+  if (previous) {
+    try {
+      process.kill(previous.pid);
+    } catch {
+      /* already gone */
+    }
+    ids = [...new Set([...previous.ids, ...ids])];
+  }
+  const request = { paths: profilePaths(), ids, resultFile: cleanupResultFile() };
+  const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1' };
+  const child = cp.spawn(process.execPath, [path.join(__dirname, 'cleanup-on-exit.mjs'), JSON.stringify(request)], {
+    detached: true,
+    stdio: 'ignore',
+    windowsHide: true,
+    env,
+  });
+  child.unref();
+  return ctx.globalState.update('scheduledCleanup', { pid: child.pid, ids, bytes, at: Date.now() });
+}
+
+/** Clean the chosen items: what is safe now, now; the rest when VS Code closes. */
+async function cleanSelected(ids) {
+  const items = cleanupItems().filter((c) => ids.includes(c.id));
+  if (!items.length) return false;
+  const now = items.filter((c) => c.canRunHere);
+  const later = items.filter((c) => !c.canRunHere);
+  const sum = (list) => list.reduce((n, c) => n + c.bytes, 0);
+
+  const lines = [];
+  if (now.length) lines.push(`Deleted now (${fmtBytes(sum(now))}):`, ...now.map((c) => `  ${c.title}`));
+  if (later.length) {
+    if (lines.length) lines.push('');
+    lines.push(`Deleted after you close every VS Code window (${fmtBytes(sum(later))}):`, ...later.map((c) => `  ${c.title}`));
+    lines.push('', 'These files are in use while VS Code is open. A small helper waits in the background and removes them once VS Code has closed. You can cancel it from the dashboard until then.');
+  }
+  lines.push('', 'Deleted files cannot be restored.');
+  const label = later.length && !now.length ? 'Schedule' : 'Delete';
+  const ok = await vscode.window.showWarningMessage(`Clean up ${fmtBytes(sum(items))}?`, { modal: true, detail: lines.join('\n') }, label);
+  if (ok !== label) return false;
+
+  let failed = 0;
+  for (const c of now) {
+    const s = analysis.suggestions.find((x) => x.id === c.id);
+    if (s) failed += await deleteNow(s);
+  }
+  if (later.length) await scheduleOnClose(later.map((c) => c.id), sum(later));
   refresh();
-  vscode.window.showInformationMessage(failed ? `Deleted, except ${failed} folder(s) that could not be removed.` : `Freed ${fmtBytes(bytes)}.`);
+
+  const parts = [];
+  if (now.length) parts.push(failed ? `Deleted, except ${failed} folder(s) that could not be removed.` : `Freed ${fmtBytes(sum(now))}.`);
+  if (later.length) parts.push(`${fmtBytes(sum(later))} will be cleared when VS Code closes.`);
+  vscode.window.showInformationMessage(parts.join(' '));
   return true;
+}
+
+async function cancelScheduledCleanup() {
+  const s = scheduledCleanup();
+  if (!s) return false;
+  try {
+    process.kill(s.pid);
+  } catch {
+    /* already gone */
+  }
+  await ctx.globalState.update('scheduledCleanup', undefined);
+  refresh();
+  return true;
+}
+
+/** On start-up, say what a clean-up scheduled in the previous session did. */
+function reportLastCleanup() {
+  let result;
+  try {
+    result = JSON.parse(fs.readFileSync(cleanupResultFile(), 'utf8'));
+  } catch {
+    return;
+  }
+  if (!result?.at || result.at <= ctx.globalState.get('cleanupSeenAt', 0)) return;
+  ctx.globalState.update('cleanupSeenAt', result.at);
+  if (result.status === 'done') {
+    const failed = result.results.filter((r) => r.status !== 'applied');
+    vscode.window.showInformationMessage(
+      `VS Code Trimmer cleared ${fmtBytes(result.freedBytes)} after VS Code closed.${failed.length ? ` ${failed.length} item(s) could not be cleared.` : ''}`,
+    );
+  } else if (result.status === 'failed') {
+    vscode.window.showWarningMessage(`VS Code Trimmer: the scheduled clean-up failed. ${result.error}`);
+  }
 }
 
 // --------------------------------------------------------------- dashboard
@@ -476,6 +598,7 @@ function buildState() {
     reviews: extensionReviews(),
     removed: removed(),
     cleanup,
+    scheduledCleanup: scheduledCleanup(),
   };
 }
 
@@ -532,14 +655,13 @@ async function onMessage(msg) {
     case 'revertAll':
       return revertAllTuning();
     case 'uninstall':
-      return uninstallExtension(msg.extensionId);
+      return uninstallExtensions(Array.isArray(msg.extensionIds) ? msg.extensionIds.map(String) : [String(msg.extensionId)]);
     case 'reinstall':
       return reinstallExtension(msg.extensionId);
-    case 'cleanStale':
-      return cleanStaleStorage();
-    case 'copy':
-      await vscode.env.clipboard.writeText(String(msg.text));
-      return vscode.window.showInformationMessage('Command copied. Close every VS Code window, then run it in a terminal (needs Node.js).');
+    case 'clean':
+      return cleanSelected(Array.isArray(msg.ids) ? msg.ids.map(String) : []);
+    case 'cancelClean':
+      return cancelScheduledCleanup();
     case 'openSetting':
       return vscode.commands.executeCommand('workbench.action.openSettings', String(msg.key));
     case 'showExtension':
@@ -592,6 +714,7 @@ function activate(context) {
 
   updateStatusBar(config());
   schedule();
+  reportLastCleanup();
   if (config().monitor) setTimeout(takeSample, 4000);
 
   // Returned for tests and for other extensions; not a stability promise.

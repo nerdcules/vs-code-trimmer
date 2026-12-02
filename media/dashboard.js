@@ -367,8 +367,54 @@
     return sec;
   }
 
+  // ------------------------------------------------- multi-select
+
+  // Ticked items survive re-renders (the page is rebuilt on every update).
+  const picked = { ext: new Set(), clean: new Set() };
+
+  function keepOnly(set, validIds) {
+    for (const id of [...set]) if (!validIds.includes(id)) set.delete(id);
+  }
+
+  function checkbox(set, id, label, disabled) {
+    const box = el('input', { type: 'checkbox', 'aria-label': label, disabled });
+    box.checked = set.has(id);
+    box.addEventListener('change', () => {
+      if (box.checked) set.add(id);
+      else set.delete(id);
+      render();
+    });
+    return box;
+  }
+
+  function selectAll(set, ids, noun) {
+    const box = el('input', { type: 'checkbox', id: 'all-' + noun });
+    box.checked = ids.length > 0 && ids.every((id) => set.has(id));
+    box.indeterminate = !box.checked && ids.some((id) => set.has(id));
+    box.addEventListener('change', () => {
+      for (const id of ids) {
+        if (box.checked) set.add(id);
+        else set.delete(id);
+      }
+      render();
+    });
+    return el('label', { class: 'pick-all', for: 'all-' + noun }, box, 'Select all');
+  }
+
   function renderReviews(s) {
-    const sec = el('section', {}, el('h2', { text: 'Extensions to review' }));
+    const removable = s.reviews.filter((r) => r.canUninstall).map((r) => r.extensionId);
+    keepOnly(picked.ext, removable);
+    const n = picked.ext.size;
+    const head = el(
+      'div',
+      { class: 'section-head' },
+      el('div', {}, el('h2', { text: 'Extensions to review' })),
+      removable.length > 1 ? selectAll(picked.ext, removable, 'extensions') : null,
+      removable.length
+        ? el('button', { disabled: n === 0, onclick: () => send('uninstall', { extensionIds: [...picked.ext] }), text: n ? 'Uninstall selected (' + n + ')…' : 'Uninstall selected…' })
+        : null,
+    );
+    const sec = el('section', {}, head);
     if (!s.extensions) return sec.append(el('div', { class: 'empty', text: s.analysing ? 'Analysing…' : 'Run the full analysis to review extensions.' })), sec;
     sec.append(
       el('p', {
@@ -383,8 +429,9 @@
         el(
           'div',
           { class: 'item' },
+          checkbox(picked.ext, r.extensionId, 'Select ' + r.title, !r.canUninstall),
           el('div', { class: 'body' }, el('div', { class: 'title' }, el('span', { class: 'tag', text: 'Impact: ' + r.impact.level }), r.title), ...r.evidence.map((e) => el('div', { class: 'detail', text: e }))),
-          el('div', { class: 'actions' }, button('Show', () => send('showExtension', { extensionId: r.extensionId }), 'secondary'), r.canUninstall ? button('Uninstall…', () => send('uninstall', { extensionId: r.extensionId }), 'secondary') : null),
+          el('div', { class: 'actions' }, button('Show', () => send('showExtension', { extensionId: r.extensionId }), 'secondary'), r.canUninstall ? button('Uninstall…', () => send('uninstall', { extensionIds: [r.extensionId] }), 'secondary') : null),
         ),
       );
     }
@@ -403,24 +450,55 @@
   }
 
   function renderCleanup(s) {
-    const sec = el('section', {}, el('h2', { text: 'Disk clean-up' }));
+    const scheduled = s.scheduledCleanup ? s.scheduledCleanup.ids : [];
+    const selectable = s.cleanup.filter((c) => !scheduled.includes(c.id)).map((c) => c.id);
+    keepOnly(picked.clean, selectable);
+    const bytes = s.cleanup.filter((c) => picked.clean.has(c.id)).reduce((n, c) => n + c.bytes, 0);
+    const head = el(
+      'div',
+      { class: 'section-head' },
+      el('div', {}, el('h2', { text: 'Disk clean-up' })),
+      selectable.length > 1 ? selectAll(picked.clean, selectable, 'cleanup') : null,
+      selectable.length
+        ? el('button', { disabled: picked.clean.size === 0, onclick: () => send('clean', { ids: [...picked.clean] }), text: picked.clean.size ? 'Clean selected (' + fmtBytes(bytes) + ')…' : 'Clean selected…' })
+        : null,
+    );
+    const sec = el('section', {}, head);
     if (!s.extensions) return sec.append(el('div', { class: 'empty', text: s.analysing ? 'Analysing…' : 'Run the full analysis to see clean-up options.' })), sec;
     sec.append(el('p', { class: 'note', text: 'Frees disk space only; it does not reduce memory use. Deletions cannot be undone.' }));
-    if (!s.cleanup.length) return sec.append(el('div', { class: 'empty', text: 'Nothing worth cleaning.' })), sec;
+
     const list = el('div', { class: 'list' });
-    for (const c of s.cleanup) {
+    if (s.scheduledCleanup) {
       list.append(
         el(
           'div',
           { class: 'item' },
+          el('span', { class: 'sev-info' }, sevIcon('info', 16)),
           el(
             'div',
             { class: 'body' },
-            el('div', { class: 'title' }, el('span', { class: 'tag', text: fmtBytes(c.bytes) }), c.title),
-            ...c.evidence.slice(1).map((e) => el('div', { class: 'detail', text: e })),
-            c.canRunHere ? null : el('div', { class: 'detail', text: 'These files may be in use while VS Code is open. Close every window, then run the copied command in a terminal.' }),
+            el('div', { class: 'title', text: 'Clean-up scheduled: ' + fmtBytes(s.scheduledCleanup.bytes) + ' will be cleared when VS Code closes' }),
+            el('div', { class: 'detail', text: 'A background helper is waiting for every VS Code window to close. Scheduled at ' + fmtTime(s.scheduledCleanup.at) + '.' }),
           ),
-          el('div', { class: 'actions' }, c.canRunHere ? button('Delete…', () => send('cleanStale'), 'secondary') : button('Copy command', () => send('copy', { text: c.command }), 'secondary')),
+          el('div', { class: 'actions' }, button('Cancel', () => send('cancelClean'), 'secondary')),
+        ),
+      );
+    }
+    if (!s.cleanup.length && !s.scheduledCleanup) return sec.append(el('div', { class: 'empty', text: 'Nothing worth cleaning.' })), sec;
+    for (const c of s.cleanup) {
+      const isScheduled = scheduled.includes(c.id);
+      list.append(
+        el(
+          'div',
+          { class: 'item' },
+          checkbox(picked.clean, c.id, 'Select ' + c.title, isScheduled),
+          el(
+            'div',
+            { class: 'body' },
+            el('div', { class: 'title' }, el('span', { class: 'tag', text: fmtBytes(c.bytes) }), c.title, ' ', isScheduled ? chip('info', 'Scheduled') : null),
+            ...c.evidence.slice(1).map((e) => el('div', { class: 'detail', text: e })),
+            el('div', { class: 'detail', text: c.canRunHere ? 'Deleted straight away.' : 'In use while VS Code is open, so it is deleted after you close every VS Code window.' }),
+          ),
         ),
       );
     }

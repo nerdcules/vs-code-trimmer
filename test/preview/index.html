@@ -74,6 +74,7 @@
       { id: 'ext:ms-azuretools.vscode-azurestorage', extensionId: 'ms-azuretools.vscode-azurestorage', title: 'Azure Storage (ms-azuretools.vscode-azurestorage)', evidence: ['Never activated in the last 7 logged sessions on this machine.', 'Installed size 229 MB.'], impact: { level: 'low', kind: 'startup' }, canUninstall: true },
     ],
     removed: [{ id: 'acme.old-thing', version: '1.2.3', at: now - 86400000 }],
+    scheduledCleanup: q.get('scheduled') ? { pid: 1, ids: ['del:caches'], bytes: 2170 * MB, at: now - 60000 } : null,
     cleanup: [
       { id: 'del:caches', title: 'Clear VS Code caches', evidence: ['2.12 GB in caches VS Code rebuilds on demand:', 'CachedExtensionVSIXs (1.80 GB)', 'Cache (186 MB)'], bytes: 2170 * MB, canRunHere: false, command: 'node "…/bin/vsc-trimmer.js" apply --only del:caches' },
       { id: 'del:stale-workspace-storage', title: 'Delete saved state for 37 workspaces that no longer exist', evidence: ['321 MB of per-workspace state whose folder is gone from disk:', 'c:\\dev\\old-project (245 MB)'], bytes: 321 * MB, canRunHere: true, command: '' },

@@ -186,8 +186,12 @@ export function buildTree(all, { statusProcs = [], extensions = [], extensionsDi
   return { running: procs.some((p) => p.isCode), totalBytes, count: procs.length, byKind, byExtension, procs };
 }
 
-export async function isCodeRunning(paths) {
+/**
+ * `excludePids` is for a helper that itself runs on VS Code's executable (as
+ * plain Node) and must not mistake itself for a running VS Code.
+ */
+export async function isCodeRunning(paths, { excludePids = [] } = {}) {
   const all = await listProcesses();
   if (!all) return null; // unknown
-  return all.some((p) => isCodeProcess(p, { insiders: paths.insiders }));
+  return all.some((p) => !excludePids.includes(p.pid) && isCodeProcess(p, { insiders: paths.insiders }));
 }

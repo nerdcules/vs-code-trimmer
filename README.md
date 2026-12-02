@@ -8,7 +8,7 @@ Install the packaged file, then reload VS Code:
 
 ```
 npm run package
-code --install-extension vsc-trimmer-0.3.0.vsix
+code --install-extension vsc-trimmer-0.4.0.vsix
 ```
 
 To try it without installing, open this folder in VS Code and press F5.
@@ -39,8 +39,8 @@ The dashboard lists each setting worth changing with its evidence, impact and si
 - **What it checks:** open-editor limits, file watcher and search excludes, task auto-detection, window restore, the built-in AI features (with the memory their processes are using), Markdown files set to open as previews, a Visual Studio developer shell as the default terminal, a raised YAML outline limit, and Git opening repositories in parent folders. An option only appears when your current value differs from the lean one.
 - **Apply / Revert** per setting. Changes go to your user settings through VS Code, and the previous value is remembered so Revert restores it exactly.
 - **Apply low-risk** applies only the changes with no visible effect. Also available as `VS Code Trimmer: Apply Low-Risk Tuning`; `Revert All Tuning` undoes everything.
-- **Extensions to review** offers Show and Uninstall (with confirmation), and Reinstall afterwards.
-- **Disk clean-up** deletes state for workspaces that no longer exist. Caches and old extension versions can be in use while VS Code is open, so for those it copies a command to run after closing VS Code.
+- **Extensions to review** lists each flagged extension with a checkbox. Tick several (or Select all) and use **Uninstall selected** to remove them behind one confirmation; each can be reinstalled from the same list afterwards.
+- **Disk clean-up** works the same way: tick items and use **Clean selected**. State for workspaces that no longer exist is deleted straight away. Caches and old extension versions are in use while VS Code is open, so for those a small background helper waits until every VS Code window has closed, deletes them, and the extension reports the result next time it starts. A scheduled clean-up can be cancelled from the dashboard until then.
 
 ### Settings
 

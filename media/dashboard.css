@@ -395,3 +395,29 @@ code {
     forced-color-adjust: none;
   }
 }
+
+/* --- multi-select --- */
+.item > input[type='checkbox'] {
+  flex: none;
+  margin: 3px 0 0;
+}
+input[type='checkbox'] {
+  accent-color: var(--vscode-button-background);
+  cursor: pointer;
+}
+input[type='checkbox']:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+.pick-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-2);
+  font-size: 12px;
+  align-self: center;
+  cursor: pointer;
+}
+.section-head > button {
+  align-self: center;
+}
