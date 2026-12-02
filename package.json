@@ -1,7 +1,7 @@
 {
   "name": "vsc-trimmer",
   "displayName": "VS Code Trimmer",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Shows where VS Code's memory goes, warns when it climbs, and tunes settings and extensions to trim it.",
   "publisher": "local",
   "icon": "media/icon.png",

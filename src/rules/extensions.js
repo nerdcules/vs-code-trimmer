@@ -20,9 +20,13 @@ const RECENT_INSTALL_MS = 14 * 24 * 3600 * 1000;
 const LEVELS = ['low', 'medium', 'high'];
 const higher = (a, b) => (LEVELS.indexOf(a) >= LEVELS.indexOf(b) ? a : b);
 
-export function extensionRules({ extensions, logs, state, tree, now = Date.now() }) {
+export function extensionRules({ extensions, logs, state, tree, settings = {}, now = Date.now() }) {
   const disabled = new Set(state?.disabled ?? []);
   const installed = extensions.installed;
+  const ids = new Set(installed.map((e) => e.id));
+  // With the native TypeScript preview switched on, the nightly JS/TS
+  // language service is installed but never the one in use.
+  const tsgoActive = settings['js/ts.experimental.useTsgo'] === true && ids.has('typescriptteam.native-preview');
   const dependedOn = new Map();
   for (const e of installed) {
     for (const d of e.dependsOn) {
@@ -59,6 +63,10 @@ export function extensionRules({ extensions, logs, state, tree, now = Date.now()
     if (SUPERSEDED[e.id]) {
       reasons.push(SUPERSEDED[e.id]);
       level = higher(level, e.hasCode ? 'medium' : 'low');
+    }
+
+    if (e.id === 'ms-vscode.vscode-typescript-next' && tsgoActive) {
+      reasons.push('Redundant: "js/ts.experimental.useTsgo" is on, so the native TypeScript preview provides the language service instead.');
     }
 
     const recentlyInstalled = e.installedAt != null && now - e.installedAt < RECENT_INSTALL_MS;

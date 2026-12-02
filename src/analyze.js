@@ -76,8 +76,8 @@ export async function analyze(paths, { workspaces: workspaceArgs = [], progress 
   const windowCount = status.available ? status.processes.filter((p) => /^window \[\d+\]/.test(p.name)).length : null;
 
   const suggestions = [
-    ...(settings.error ? [] : settingsRules({ settings, workspaces, windowCount })),
-    ...extensionRules({ extensions, logs, state, tree }),
+    ...(settings.error ? [] : settingsRules({ settings, workspaces, windowCount, tree })),
+    ...extensionRules({ extensions, logs, state, tree, settings: settings.value }),
     ...storageRules({ extensions, storage }),
   ].sort(
     (a, b) =>

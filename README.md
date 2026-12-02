@@ -8,7 +8,7 @@ Install the packaged file, then reload VS Code:
 
 ```
 npm run package
-code --install-extension vsc-trimmer-0.2.0.vsix
+code --install-extension vsc-trimmer-0.3.0.vsix
 ```
 
 To try it without installing, open this folder in VS Code and press F5.
@@ -36,6 +36,7 @@ Warnings and critical advisories also appear as a notification, at most once an 
 
 The dashboard lists each setting worth changing with its evidence, impact and side effect.
 
+- **What it checks:** open-editor limits, file watcher and search excludes, task auto-detection, window restore, the built-in AI features (with the memory their processes are using), Markdown files set to open as previews, a Visual Studio developer shell as the default terminal, a raised YAML outline limit, and Git opening repositories in parent folders. An option only appears when your current value differs from the lean one.
 - **Apply / Revert** per setting. Changes go to your user settings through VS Code, and the previous value is remembered so Revert restores it exactly.
 - **Apply low-risk** applies only the changes with no visible effect. Also available as `VS Code Trimmer: Apply Low-Risk Tuning`; `Revert All Tuning` undoes everything.
 - **Extensions to review** offers Show and Uninstall (with confirmation), and Reinstall afterwards.

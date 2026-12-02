@@ -37,6 +37,28 @@ const SIMPLE_RULES = [
     riskNote: 'Very large TypeScript projects may need the higher ceiling and could restart the server more often.',
   },
   {
+    key: 'yaml.maxItemsComputed',
+    def: 5000,
+    want: 5000,
+    when: (v) => typeof v === 'number' && v > 5000,
+    title: 'Restore the YAML outline limit',
+    why: 'The YAML language server computes outline symbols and folding regions up to this many items per file. The default of 5,000 exists to bound its memory and CPU on large files.',
+    impact: { level: 'low', kind: 'memory' },
+    risk: 'behaviour',
+    riskNote: 'In very large YAML files the outline and folding stop after 5,000 items.',
+  },
+  {
+    key: 'git.openRepositoryInParentFolders',
+    def: 'prompt',
+    want: 'prompt',
+    when: (v) => v === 'always',
+    title: 'Stop opening Git repositories found in parent folders automatically',
+    why: 'With "always", Git also opens any repository above the folder you opened and tracks its status, which can be a much larger tree than the one you are working in.',
+    impact: { level: 'low', kind: 'cpu' },
+    risk: 'behaviour',
+    riskNote: 'VS Code asks before opening a repository that lives in a parent folder.',
+  },
+  {
     key: 'search.followSymlinks',
     def: true,
     want: false,
@@ -218,7 +240,85 @@ function excludeRules(settings, workspaces) {
   return out;
 }
 
-export function settingsRules({ settings, workspaces = [], windowCount = null }) {
+const MB = 1024 * 1024;
+const fmtMB = (bytes) => (bytes >= 1024 * MB ? `${(bytes / (1024 * MB)).toFixed(2)} GB` : `${Math.round(bytes / MB)} MB`);
+const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+
+/** Rules that need more than one setting's value: live measurements or structure. */
+function contextRules(value, tree) {
+  const out = [];
+  const kinds = tree?.running ? tree.byKind : {};
+
+  // Built-in AI features run their own processes whether or not they are used.
+  if (value['chat.disableAIFeatures'] !== true) {
+    const agent = (kinds['agent-host']?.bytes ?? 0) + (kinds['agent-child']?.bytes ?? 0);
+    const procs = (kinds['agent-host']?.count ?? 0) + (kinds['agent-child']?.count ?? 0);
+    out.push({
+      id: 'set:chat.disableAIFeatures',
+      category: 'settings',
+      title: 'Turn off the built-in AI features',
+      evidence: [
+        'Currently on (VS Code default).',
+        procs
+          ? `The agent host and the processes it started are using ${fmtMB(agent)} across ${procs} process${procs === 1 ? '' : 'es'} right now.`
+          : 'No agent host process is running right now, so the saving would be in the extension host only.',
+      ],
+      why: 'Chat, inline suggestions and agents load the Copilot extensions into every window and keep an agent host running. Worth it only if you use them; another assistant extension does not need them.',
+      impact: { level: agent >= 150 * MB ? 'medium' : 'low', kind: 'memory' },
+      risk: 'behaviour',
+      riskNote: 'Chat, inline suggestions and the Copilot extensions are disabled and hidden. Other AI extensions are not affected.',
+      action: { type: 'setting', key: 'chat.disableAIFeatures', previous: value['chat.disableAIFeatures'], value: true },
+    });
+  }
+
+  // A Markdown preview is a webview with its own process; a text editor is not.
+  const assoc = value['workbench.editorAssociations'];
+  if (isObject(assoc)) {
+    const previews = Object.entries(assoc).filter(([, editor]) => editor === 'vscode.markdown.preview.editor');
+    if (previews.length) {
+      out.push({
+        id: 'set:workbench.editorAssociations',
+        category: 'settings',
+        title: 'Open Markdown files as text, not as a preview',
+        evidence: [`Files matching ${previews.map(([glob]) => glob).join(', ')} open in the Markdown preview by default.`],
+        why: 'Every preview is a webview, which runs in a process of its own. Opening as text and previewing on demand (Ctrl+Shift+V) costs that only when you ask for it.',
+        impact: { level: 'low', kind: 'memory' },
+        risk: 'behaviour',
+        riskNote: 'These files open in the text editor. Other editor associations are kept.',
+        action: {
+          type: 'setting',
+          key: 'workbench.editorAssociations',
+          previous: assoc,
+          value: Object.fromEntries(Object.entries(assoc).filter(([, editor]) => editor !== 'vscode.markdown.preview.editor')),
+          replace: true, // entries are being removed, so this must not be merged
+        },
+      });
+    }
+  }
+
+  // The Visual Studio developer shells load a large module set into every terminal.
+  const profile = value['terminal.integrated.defaultProfile.windows'];
+  if (typeof profile === 'string' && /^Developer (PowerShell|Command Prompt)/i.test(profile)) {
+    const term = kinds.terminal;
+    out.push({
+      id: 'set:terminal.integrated.defaultProfile.windows',
+      category: 'settings',
+      title: 'Use a plain shell as the default terminal',
+      evidence: [
+        `The default terminal profile is "${profile}".`,
+        ...(term ? [`Terminal shells and their children are using ${fmtMB(term.bytes)} across ${term.count} processes right now.`] : []),
+      ],
+      why: 'A Visual Studio developer shell loads the Visual Studio environment into every terminal you open, which makes each one slower to start and larger. A plain shell is enough for most commands.',
+      impact: { level: 'low', kind: 'memory' },
+      risk: 'behaviour',
+      riskNote: 'New terminals no longer have the Visual Studio build tools on PATH. Pick the developer profile from the terminal dropdown when you need them.',
+      action: { type: 'setting', key: 'terminal.integrated.defaultProfile.windows', previous: profile, value: 'PowerShell' },
+    });
+  }
+  return out;
+}
+
+export function settingsRules({ settings, workspaces = [], windowCount = null, tree = null }) {
   const value = settings.value;
   const out = [];
   for (const rule of SIMPLE_RULES) {
@@ -241,6 +341,6 @@ export function settingsRules({ settings, workspaces = [], windowCount = null })
       action: { type: 'setting', key: rule.key, previous: has ? value[rule.key] : undefined, value: rule.want },
     });
   }
-  out.push(...excludeRules(value, workspaces));
+  out.push(...contextRules(value, tree), ...excludeRules(value, workspaces));
   return out;
 }

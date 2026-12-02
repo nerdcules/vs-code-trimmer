@@ -247,9 +247,12 @@ function tuningItems() {
   for (const s of analysis?.suggestions ?? []) {
     if (s.action?.type !== 'setting' || applied[s.action.key]) continue;
     const info = cfg.inspect(s.action.key);
+    // A setting this VS Code does not know (older version, extension gone)
+    // cannot be written through the API, so do not offer it.
+    if (!info || (info.defaultValue === undefined && info.globalValue === undefined)) continue;
     const target = desiredValue(s.action, info);
-    const effective = info?.globalValue ?? info?.defaultValue;
-    if (info && isDeepStrictEqual(effective, target)) continue; // already lean in this profile
+    const effective = info.globalValue ?? info.defaultValue;
+    if (isDeepStrictEqual(effective, target)) continue; // already lean in this profile
     items.push({
       id: s.id,
       key: s.action.key,
@@ -271,8 +274,9 @@ function tuningItems() {
 
 function desiredValue(action, info) {
   const isObject = (v) => v && typeof v === 'object' && !Array.isArray(v);
-  // Exclude maps are merged into whatever this profile already has.
-  return isObject(action.value) ? { ...(isObject(info?.globalValue) ? info.globalValue : {}), ...action.value } : action.value;
+  // Exclude maps are merged into whatever this profile already has. A
+  // `replace` action removes entries, so its value is used as it stands.
+  return isObject(action.value) && !action.replace ? { ...(isObject(info?.globalValue) ? info.globalValue : {}), ...action.value } : action.value;
 }
 
 async function applyTuning(id, { quiet = false } = {}) {

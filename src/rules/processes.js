@@ -11,9 +11,11 @@ export function processFindings({ tree, status }) {
   const count = (kind) => k[kind]?.count ?? 0;
 
   const topWindows = status?.available ? status.processes.filter((p) => /^window \[\d+\]/.test(p.name)).length : null;
-  if (topWindows != null && topWindows >= 3) {
+  if (topWindows != null && topWindows >= 2) {
+    const hosts = count('extension-host');
+    const perHost = hosts ? ` Extension hosts alone average ${fmtBytes(bytes('extension-host') / hosts)} each.` : '';
     out.push(
-      `${topWindows} windows are open. Each has its own renderer and extension host, so every extension is loaded ${topWindows} times. Closing windows you are not using is the single quickest saving.`,
+      `${topWindows} windows are open. Each has its own renderer, extension host and file watcher, so every extension is loaded ${topWindows} times.${perHost} Closing a window you are not using is the single quickest saving.`,
     );
   }
   if (count('extension-host') && bytes('extension-host') / count('extension-host') >= 600 * MB) {
